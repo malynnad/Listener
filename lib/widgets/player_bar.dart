@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../controllers/player_controller.dart';
 import '../core/format.dart';
 import '../core/theme.dart';
+import '../features/now_playing/now_playing_page.dart';
 import '../models/track.dart';
 import 'cover_art.dart';
 
@@ -46,11 +47,22 @@ class _PlayerBarState extends State<PlayerBar> {
 
     return Row(
       children: <Widget>[
-        CoverArt(source: track.artwork, size: 52, fallbackSeed: track.title),
-        const SizedBox(width: 12),
-        SizedBox(
-          width: 190,
-          child: _TitleBlock(track: track, error: player.error),
+        // 封面与标题是进全屏播放页的入口，桌面上这是最自然的点击位置。
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _openNowPlaying(context),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              CoverArt(
+                  source: track.artwork, size: 52, fallbackSeed: track.title),
+              const SizedBox(width: 12),
+              SizedBox(
+                width: 190,
+                child: _TitleBlock(track: track, error: player.error),
+              ),
+            ],
+          ),
         ),
         const SizedBox(width: 8),
         IconButton(
@@ -136,9 +148,24 @@ class _PlayerBarState extends State<PlayerBar> {
       children: <Widget>[
         Row(
           children: <Widget>[
-            CoverArt(source: track.artwork, size: 42, fallbackSeed: track.title),
-            const SizedBox(width: 12),
-            Expanded(child: _TitleBlock(track: track, error: player.error)),
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _openNowPlaying(context),
+                child: Row(
+                  children: <Widget>[
+                    CoverArt(
+                        source: track.artwork,
+                        size: 42,
+                        fallbackSeed: track.title),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _TitleBlock(track: track, error: player.error),
+                    ),
+                  ],
+                ),
+              ),
+            ),
             IconButton(
               onPressed: player.toggle,
               icon: Icon(
@@ -213,6 +240,11 @@ class _PlayerBarState extends State<PlayerBar> {
     color: AppColors.textSecondary,
     fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
   );
+
+  /// 打开全屏播放页（歌词在这里看）。
+  void _openNowPlaying(BuildContext context) {
+    Navigator.of(context, rootNavigator: true).push(NowPlayingPage.route());
+  }
 
   void _showQueue(BuildContext context, PlayerController player) {
     showModalBottomSheet<void>(

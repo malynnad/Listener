@@ -15,11 +15,34 @@ class PlaybackService {
   /// 底层实例会被 [recreate] 替换，调用方每次都应重新读取该 getter。
   Player get player => _player;
 
-  static Player _create() => Player(
-        configuration: const PlayerConfiguration(
-          title: 'Listener',
-        ),
-      );
+  static Player _create() {
+    final Player player = Player(
+      configuration: const PlayerConfiguration(
+        title: 'Listener',
+      ),
+    );
+    unawaited(_tuneMpv(player));
+    return player;
+  }
+
+  /// 关掉 mpv 的自动字幕加载。
+  ///
+  /// 本地歌词存成与音频同名的 `.lrc`，mpv 默认会把它当外挂字幕自动加载。
+  /// LRC 不是它认识的字幕格式，于是抛 `Can not open external file xxx.lrc`；
+  /// media_kit 把这个当成播放错误上报，界面上就成了
+  /// 「播放失败：Can not open external file …/xxx.lrc」——**而音频其实在正常出声**。
+  /// 这个误报只有在用户存过歌词之后才会出现，很容易被当成文件坏了。
+  ///
+  /// 歌词由应用自己的歌词模块解析，不需要 mpv 字幕，直接关掉最干净。
+  static Future<void> _tuneMpv(Player player) async {
+    final PlatformPlayer? platform = player.platform;
+    if (platform is! NativePlayer) return;
+    try {
+      await platform.setProperty('sub-auto', 'no');
+    } catch (_) {
+      // 个别 mpv 构建没有这个属性，忽略即可，不影响播放。
+    }
+  }
 
   /// 硬停止：先清空播放列表再停播，确保直播流的上游连接被断开。
   ///

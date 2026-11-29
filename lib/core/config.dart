@@ -3,7 +3,7 @@ class AppConfig {
   AppConfig._();
 
   static const String appName = 'Listener';
-  static const String version = '0.1.2';
+  static const String version = '0.2.7';
 
   /// radio-browser.info 要求客户端带可识别的 UA，便于他们统计与联系。
   static const String userAgent =
@@ -50,23 +50,36 @@ class AppConfig {
     'Origin': 'https://www.bilibili.com',
   };
 
-  /// Android 上待扫描的音乐目录。
+  /// Android 上待扫描的音乐子目录（相对外部存储根目录）。
   ///
-  /// 分区存储下无法枚举整块外部存储，因此固定扫描这几个约定目录：
-  /// 系统媒体库目录 + 主流播放器的下载目录。不存在的会被跳过。
-  static const List<String> androidMusicRoots = <String>[
-    '/storage/emulated/0/Music',
-    '/storage/emulated/0/Download',
-    '/storage/emulated/0/Documents',
-    '/storage/emulated/0/Podcasts',
-    '/storage/emulated/0/Ringtones',
+  /// 根目录不能写死成 `/storage/emulated/0`：多用户、应用分身、部分 ROM 上
+  /// 会是 `/storage/emulated/10` 之类，写死就等于「扫描永远是 0 首」。
+  /// 真实根目录由 [AppPaths.externalRoot] 从应用自己的外部目录反推。
+  static const List<String> androidMusicSubdirs = <String>[
+    'Music',
+    'Download',
+    'Documents',
+    'Podcasts',
+    'Ringtones',
     // 网易云音乐
-    '/storage/emulated/0/netease/cloudmusic/Music',
+    'netease/cloudmusic/Music',
     // QQ 音乐
-    '/storage/emulated/0/qqmusic/song',
+    'qqmusic/song',
     // 酷狗
-    '/storage/emulated/0/kgmusic/download',
+    'kgmusic/download',
   ];
+
+  /// 外部存储根目录推导失败时的兜底。
+  static const String androidStorageFallback = '/storage/emulated/0';
+
+  /// 拼出待扫描的绝对目录列表。[root] 为空时用兜底根目录。
+  static List<String> androidMusicRoots({String? root}) {
+    final String base =
+        (root == null || root.isEmpty) ? androidStorageFallback : root;
+    return <String>[
+      for (final String sub in androidMusicSubdirs) '$base/$sub',
+    ];
+  }
 
   /// 扫描时跳过的路径片段：系统目录体积大且不含用户音乐。
   static const List<String> scanSkipSegments = <String>[

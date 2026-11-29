@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 自适应图标背景层。取的是 app_icon.png 四角的底色（#100B1F）：
+         前景按安全区缩小后四边留白，背景用同一个值才不会出现色块边框。 -->
+    <color name="ic_launcher_background">#100B1F</color>
+</resources>

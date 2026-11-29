@@ -231,8 +231,17 @@ class PlayerController extends ChangeNotifier {
       unawaited(_persist());
     } catch (e) {
       if (seq != _openSeq || _disposed) return;
-      _log('open #$seq failed: $e');
-      _error = _humanizeError(e.toString());
+      final String text = e.toString();
+      // mpv 把「外挂字幕加载失败」也报成播放错误。同目录的同名 .lrc 会被它
+      // 当字幕去开，解析不了就抛 `Can not open external file xxx.lrc`。
+      // 这时音频本身是好的，推一句「播放失败」反而把用户吓去查文件。
+      // 正常路径已在 PlaybackService 里关掉 sub-auto，这里只是兜底。
+      if (text.contains('.lrc')) {
+        _log('open #$seq 忽略字幕加载错误：$text');
+        return;
+      }
+      _log('open #$seq failed: $text');
+      _error = _humanizeError(text);
       notifyListeners();
     }
   }
@@ -361,6 +370,94 @@ class PlayerController extends ChangeNotifier {
   void toggleShuffle() {
     _shuffle = !_shuffle;
     notifyListeners();
+  }
+
+  /// 标签被修改后同步队列里的同一条曲目。
+  ///
+  /// 不同步的话播放栏会一直显示旧名字，直到下次切歌——用户会以为保存失败。
+  void patchTrack(
+    String id, {
+    String? title,
+    String? artist,
+    String? album,
+    String? artwork,
+  }) {
+    final int index = _queue.indexWhere((Track track) => track.id == id);
+    if (index < 0) return;
+    final List<Track> next = List<Track>.of(_queue);
+    next[index] = next[index].copyWith(
+      title: title,
+      artist: artist,
+      album: album,
+      artwork: artwork,
+    );
+    _queue = next;
+    notifyListeners();
+    unawaited(_persist());
+  }
+
+  /// 曲目换了 id（本地文件被重命名）：队列里那一条换成新路径。
+  ///
+  /// 只改记录、不重新 open 本来是最省事的——同目录 rename 不影响已经打开的
+  /// 文件句柄。但在 Android 的分区存储（FUSE）上，正在播放的文件被改名后
+  /// 句柄会失效，接下来的读会直接报错，用户听到的是「改个歌名就放不了了」。
+  /// 因此当前曲目一旦换了路径就按新路径重开，并保持原来的播放位置与播放状态。
+  void remapTrack(Track before, Track after) {
+    final int at = _queue.indexWhere((Track track) => track.id == before.id);
+    if (at < 0) return;
+    final List<Track> next = List<Track>.of(_queue);
+    next[at] = after;
+    _queue = next;
+    final bool isCurrent = at == _index && _loaded;
+    final bool wasPlaying = _playing;
+    final Duration position = _position;
+    notifyListeners();
+    unawaited(_persist());
+    if (isCurrent) {
+      unawaited(_reopenAt(position, wasPlaying));
+    }
+  }
+
+  /// 重新装载当前曲目并回到原来的位置。
+  Future<void> _reopenAt(Duration position, bool resume) async {
+    await _openCurrent();
+    if (_disposed || !_loaded) return;
+    if (position > Duration.zero) {
+      try {
+        await _player.seek(position);
+      } catch (_) {
+        // 新文件比原位置短时 seek 会失败，从头播即可。
+      }
+    }
+    if (!resume) {
+      try {
+        await _player.pause();
+      } catch (_) {
+        // 暂停失败不影响用户手动暂停。
+      }
+    }
+  }
+
+  /// 曲目被删除/移出媒体库后，从队列里摘掉，免得下一首又把它放出来。
+  ///
+  /// 删的正好是当前曲目时要停掉输出：文件都没了，继续播放只是在放缓冲里的
+  /// 那几十秒，用户会以为删除失败。
+  void removeFromQueue(String id) {
+    final int at = _queue.indexWhere((Track track) => track.id == id);
+    if (at < 0) return;
+    final bool wasCurrent = at == _index;
+    final List<Track> next = List<Track>.of(_queue)..removeAt(at);
+    _queue = next;
+    if (next.isEmpty) {
+      _index = -1;
+    } else if (at < _index) {
+      _index--;
+    } else if (wasCurrent) {
+      _index = at.clamp(0, next.length - 1);
+    }
+    if (wasCurrent) unawaited(stop());
+    notifyListeners();
+    unawaited(_persist());
   }
 
   Future<void> clearQueue() async {

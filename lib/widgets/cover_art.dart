@@ -62,9 +62,12 @@ class CoverArt extends StatelessWidget {
 
   Widget _fallback() {
     final String? seed = fallbackSeed;
-    final String letter = (seed == null || seed.trim().isEmpty)
+    final String trimmed = seed?.trim() ?? '';
+    // 用 runes 取首字：`substring(0, 1)` 会把 emoji 切成孤立代理，
+    // Flutter 渲染这种字符串会直接报错（歌名以表情开头的情况并不少）。
+    final String letter = trimmed.isEmpty
         ? '♪'
-        : seed.trim().substring(0, 1).toUpperCase();
+        : String.fromCharCode(trimmed.runes.first).toUpperCase();
     return Container(
       decoration: const BoxDecoration(
         gradient: LinearGradient(

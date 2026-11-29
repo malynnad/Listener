@@ -176,11 +176,22 @@ class BiliClient {
     final Map<String, dynamic> nav = _dataOf(await _navRaw());
     if (nav['isLogin'] != true) return null;
     final String? face = _normalizeUrl(nav['face'] as String?);
+    final Map<String, dynamic> vip =
+        (nav['vip'] as Map<dynamic, dynamic>?)?.cast<String, dynamic>() ??
+            <String, dynamic>{};
+    final Map<String, dynamic> vipLabel =
+        (vip['label'] as Map<dynamic, dynamic>?)?.cast<String, dynamic>() ??
+            <String, dynamic>{};
+    final int vipStatus = (nav['vipStatus'] as num?)?.toInt() ??
+        (vip['status'] as num?)?.toInt() ??
+        0;
     return BiliUser(
       mid: (nav['mid'] as num?)?.toInt() ?? 0,
       name: (nav['uname'] ?? '').toString(),
       face: face,
-      vip: (nav['vipStatus'] as num?)?.toInt() == 1,
+      vip: vipStatus == 1,
+      // 空串表示不是大会员；「年度大会员」「大会员」这些都直接来自服务端。
+      vipLabel: vipStatus == 1 ? (vipLabel['text'] ?? '').toString() : '',
     );
   }
 
@@ -248,9 +259,14 @@ class BiliClient {
       <String, String>{
         'bvid': bvid,
         'cid': '$cid',
-        'fnval': '16',
+        // fnval 是按位或的能力位：16 DASH、64 HDR、128 4K、256 杜比音频、
+        // 512 杜比视界、1024 8K、2048 AV1。只写 16 的话 playurl 根本不返回
+        // flac / dolby 字段，取流永远只能到 192K。
+        'fnval': '4048',
         'fnver': '0',
         'fourk': '1',
+        'dolby': '5',
+        'voice_balance': '1',
       },
       mixin,
     );
@@ -268,7 +284,9 @@ class BiliClient {
       final Map<String, dynamic>? flacAudio =
           (flac?['audio'] as Map<dynamic, dynamic>?)?.cast<String, dynamic>();
       if (flacAudio != null) {
-        final BiliAudioStream? s = _streamOf(flacAudio, 'Hi-Res FLAC');
+        // 没大会员时 flac 是 null，或者给一条 `display` 但没有直链的空壳，
+        // _streamOf 会返回 null，正好把这种「看得到拿不到」的情况挡掉。
+        final BiliAudioStream? s = _streamOf(flacAudio, BiliQuality.hiRes.id);
         if (s != null) streams.add(s);
       }
       final Map<String, dynamic>? dolby =
@@ -278,7 +296,7 @@ class BiliClient {
       for (final dynamic item in dolbyAudio) {
         if (item is Map) {
           final BiliAudioStream? s =
-              _streamOf(item.cast<String, dynamic>(), 'Dolby Atmos');
+              _streamOf(item.cast<String, dynamic>(), BiliQuality.dolby.id);
           if (s != null) streams.add(s);
         }
       }
@@ -287,10 +305,8 @@ class BiliClient {
       for (final dynamic item in audios) {
         if (item is! Map) continue;
         final Map<String, dynamic> audio = item.cast<String, dynamic>();
-        final BiliAudioStream? s = _streamOf(
-          audio,
-          _audioQualityLabel((audio['id'] as num?)?.toInt()),
-        );
+        final BiliAudioStream? s =
+            _streamOf(audio, (audio['id'] as num?)?.toInt());
         if (s != null) streams.add(s);
       }
     }
@@ -305,8 +321,12 @@ class BiliClient {
         }
       }
     }
-    streams.sort((BiliAudioStream a, BiliAudioStream b) =>
-        (b.bandwidth ?? 0).compareTo(a.bandwidth ?? 0));
+    // 按档位排，同档内码率高的在前。B 站偶尔会给多条同 id 的音轨（不同 CDN），
+    // 排序后第一条就是最合适的。
+    streams.sort((BiliAudioStream a, BiliAudioStream b) {
+      if (a.rank != b.rank) return b.rank.compareTo(a.rank);
+      return (b.bandwidth ?? 0).compareTo(a.bandwidth ?? 0);
+    });
 
     if (streams.isEmpty) {
       throw BiliException(-404, '未取到音轨，可能是付费/大会员专享内容');
@@ -324,7 +344,84 @@ class BiliClient {
     );
   }
 
-  BiliAudioStream? _streamOf(Map<String, dynamic> json, String label) {
+  /// 取某个分 P 的可用 CC 字幕列表。
+  ///
+  /// 未登录时 `subtitles` 基本恒为空（接口不报错，只是不给），
+  /// 调用方需要自行区分「没字幕」和「没登录」。
+  Future<List<BiliSubtitle>> fetchSubtitles(
+    String bvid, {
+    int? cid,
+  }) async {
+    final int realCid = cid ?? await fetchCid(bvid);
+    final Map<String, dynamic> data = _unwrap(await _request(
+      'https://api.bilibili.com/x/player/v2',
+      query: <String, String>{'bvid': bvid, 'cid': '$realCid'},
+    ));
+    final Map<String, dynamic>? subtitle =
+        (data['subtitle'] as Map<dynamic, dynamic>?)?.cast<String, dynamic>();
+    final List<dynamic> items =
+        subtitle?['subtitles'] as List<dynamic>? ?? <dynamic>[];
+    final List<BiliSubtitle> result = <BiliSubtitle>[];
+    for (final dynamic raw in items) {
+      if (raw is! Map) continue;
+      final Map<String, dynamic> item = raw.cast<String, dynamic>();
+      final String url = _normalizeUrl(item['subtitle_url']?.toString()) ?? '';
+      if (url.isEmpty) continue;
+      final String lan = (item['lan'] ?? '').toString();
+      result.add(BiliSubtitle(
+        lan: lan,
+        lanDoc: (item['lan_doc'] ?? '').toString(),
+        url: url,
+        isAi: lan.startsWith('ai-') ||
+            (item['ai_status'] as num?)?.toInt() == 2,
+      ));
+    }
+    return result;
+  }
+
+  /// 下载字幕正文。返回空列表表示该字幕为空或格式不认识。
+  Future<List<BiliSubtitleLine>> fetchSubtitleBody(String subtitleUrl) async {
+    try {
+      final Response<dynamic> response = await _dio.get<dynamic>(
+        subtitleUrl,
+        options: Options(headers: _commonHeaders),
+      );
+      final dynamic body = response.data;
+      if (body is! Map) return <BiliSubtitleLine>[];
+      final List<dynamic> items = body['body'] as List<dynamic>? ?? <dynamic>[];
+      final List<BiliSubtitleLine> lines = <BiliSubtitleLine>[];
+      for (final dynamic raw in items) {
+        if (raw is! Map) continue;
+        final Map<String, dynamic> item = raw.cast<String, dynamic>();
+        final String content = (item['content'] ?? '').toString().trim();
+        if (content.isEmpty) continue;
+        final double from = (item['from'] as num?)?.toDouble() ?? 0;
+        final double to = (item['to'] as num?)?.toDouble() ?? from;
+        lines.add(BiliSubtitleLine(
+          from: Duration(milliseconds: (from * 1000).round()),
+          to: Duration(milliseconds: (to * 1000).round()),
+          content: content,
+        ));
+      }
+      return lines;
+    } on DioException {
+      return <BiliSubtitleLine>[];
+    }
+  }
+
+  /// 取首个分 P 的 cid。取字幕与取流都需要它，单独抽出来避免重复请求两次 view。
+  Future<int> fetchCid(String bvid) async {
+    final Map<String, dynamic> view = _unwrap(await _request(
+      'https://api.bilibili.com/x/web-interface/view',
+      query: <String, String>{'bvid': bvid},
+    ));
+    final int cid =
+        (view['cid'] as num?)?.toInt() ?? _firstPageCid(view) ?? 0;
+    if (cid == 0) throw BiliException(-404, '该视频没有可播放的分P');
+    return cid;
+  }
+
+  BiliAudioStream? _streamOf(Map<String, dynamic> json, int? qualityId) {
     final String url =
         (json['baseUrl'] ?? json['base_url'] ?? json['url'] ?? '').toString();
     if (url.isEmpty) return null;
@@ -332,11 +429,13 @@ class BiliClient {
         json['backupUrl'] as List<dynamic>? ??
             json['backup_url'] as List<dynamic>? ??
             <dynamic>[];
+    final BiliQuality? quality = BiliQuality.fromId(qualityId);
     return BiliAudioStream(
       url: url,
-      label: label,
+      label: quality?.label ?? '音轨',
       backupUrls: backup.map((dynamic e) => e.toString()).toList(),
       bandwidth: (json['bandwidth'] as num?)?.toInt(),
+      qualityId: qualityId,
     );
   }
 
@@ -346,23 +445,6 @@ class BiliClient {
     final dynamic first = pages.first;
     if (first is Map) return (first['cid'] as num?)?.toInt();
     return null;
-  }
-
-  static String _audioQualityLabel(int? id) {
-    switch (id) {
-      case 30216:
-        return '64K';
-      case 30232:
-        return '132K';
-      case 30280:
-        return '192K';
-      case 30250:
-        return 'Dolby';
-      case 30251:
-        return 'Hi-Res';
-      default:
-        return '音轨';
-    }
   }
 
   static String? _normalizeUrl(String? raw) {

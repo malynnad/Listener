@@ -7,9 +7,10 @@ import '../../models/playlist.dart';
 import '../../models/track.dart';
 import '../../widgets/cover_art.dart';
 import '../../widgets/page_header.dart';
+import '../../widgets/track_menu.dart';
 import 'playlist_controller.dart';
 
-/// 歌单详情：本地曲目与 B 站曲目混排，点任意一首开始播放。
+/// 播放列表详情：本地曲目与 B 站曲目混排，点任意一首开始播放。
 class PlaylistPage extends StatelessWidget {
   const PlaylistPage({super.key, required this.playlistId});
 
@@ -24,7 +25,7 @@ class PlaylistPage extends StatelessWidget {
       return Scaffold(
         backgroundColor: AppColors.background,
         appBar: AppBar(backgroundColor: AppColors.surface),
-        body: const Center(child: Text('这个歌单已被删除')),
+        body: const Center(child: Text('这个播放列表已被删除')),
       );
     }
 
@@ -75,7 +76,7 @@ class PlaylistPage extends StatelessWidget {
                     icon: const Icon(Icons.play_arrow_rounded),
                   ),
                   IconButton(
-                    tooltip: '删除歌单',
+                    tooltip: '删除播放列表',
                     onPressed: () => _confirmDelete(context, ctrl, playlist),
                     icon: const Icon(Icons.delete_outline_rounded),
                   ),
@@ -93,7 +94,7 @@ class PlaylistPage extends StatelessWidget {
               child: playlist.tracks.isEmpty
                   ? const EmptyHint(
                       icon: Icons.favorite_border_rounded,
-                      title: '歌单还是空的',
+                      title: '播放列表还是空的',
                       description: '在媒体库或搜索结果里点爱心，就能把歌加进来。',
                     )
                   : ListView.builder(
@@ -108,6 +109,7 @@ class PlaylistPage extends StatelessWidget {
                               ctrl.playPlaylist(playlist.id, at: index),
                           onRemove: () =>
                               ctrl.removeTrack(playlist.id, track.id),
+                          onMenu: () => showTrackMenu(context, track),
                         );
                       },
                     ),
@@ -127,7 +129,7 @@ class PlaylistPage extends StatelessWidget {
       context: context,
       builder: (BuildContext ctx) => AlertDialog(
         backgroundColor: AppColors.surfaceHigh,
-        title: const Text('删除歌单', style: TextStyle(fontSize: 16)),
+        title: const Text('删除播放列表', style: TextStyle(fontSize: 16)),
         content: Text('「${playlist.name}」及其中的 ${playlist.tracks.length} 首记录会被删除，本地音频文件不受影响。'),
         actions: <Widget>[
           TextButton(
@@ -153,18 +155,21 @@ class _PlaylistRow extends StatelessWidget {
     required this.track,
     required this.onTap,
     required this.onRemove,
+    required this.onMenu,
   });
 
   final int index;
   final Track track;
   final VoidCallback onTap;
   final VoidCallback onRemove;
+  final VoidCallback onMenu;
 
   @override
   Widget build(BuildContext context) {
     final bool fromBili = track.source == TrackSource.bilibili;
     return InkWell(
       onTap: onTap,
+      onLongPress: onMenu,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
         child: Row(
@@ -224,7 +229,7 @@ class _PlaylistRow extends StatelessWidget {
             ),
             const SizedBox(width: 6),
             IconButton(
-              tooltip: '移出歌单',
+              tooltip: '移出播放列表',
               visualDensity: VisualDensity.compact,
               onPressed: onRemove,
               icon: const Icon(Icons.favorite_rounded,

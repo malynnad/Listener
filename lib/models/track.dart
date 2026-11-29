@@ -17,6 +17,9 @@ class Track {
     this.duration,
     this.downloadUrl,
     this.extra,
+    this.lyricRef,
+    this.year,
+    this.trackNumber,
   });
 
   final String id;
@@ -25,6 +28,12 @@ class Track {
   final TrackSource source;
   final String? artist;
   final String? album;
+
+  /// 发行年份。iTunes / 标签里能拿到，编辑页可以补全。
+  final int? year;
+
+  /// 专辑内曲目序号，决定专辑里歌的顺序。
+  final int? trackNumber;
 
   /// 打开媒体时需要附带的 HTTP 头（B 站 Referer / 电台 UA）。
   final Map<String, String>? headers;
@@ -39,6 +48,14 @@ class Track {
   /// 来源附加信息，例如清晰度、码率、up 主。
   final String? extra;
 
+  /// 歌词定位线索，按来源解释：
+  /// 本地曲目是同目录下同名 `.lrc` 的绝对路径；B 站曲目是分 P 的 `cid`。
+  /// 存成字符串而不是加两个专用字段，是为了让队列/播放列表的 JSON 保持扁平。
+  final String? lyricRef;
+
+  /// B 站曲目的 cid（取 CC 字幕要用）；非 B 站来源或未带 cid 时为 null。
+  int? get biliCid => int.tryParse(lyricRef ?? '');
+
   bool get artworkIsLocal =>
       artwork != null && artwork!.startsWith('/');
 
@@ -48,6 +65,9 @@ class Track {
     String? album,
     String? artwork,
     Duration? duration,
+    int? year,
+    int? trackNumber,
+    String? lyricRef,
   }) {
     return Track(
       id: id,
@@ -61,6 +81,32 @@ class Track {
       duration: duration ?? this.duration,
       downloadUrl: downloadUrl,
       extra: extra,
+      lyricRef: lyricRef ?? this.lyricRef,
+      year: year ?? this.year,
+      trackNumber: trackNumber ?? this.trackNumber,
+    );
+  }
+
+  /// 文件被重命名后的新曲目。
+  ///
+  /// [id] 与 [uri] 必须是同一个值：本地曲目的 id 就是绝对路径，只改一个
+  /// 会让「按 id 索引」和「按路径打开」指向两个地方，重扫后对不上。
+  Track movedTo(String newUri) {
+    return Track(
+      id: newUri,
+      title: title,
+      uri: newUri,
+      source: source,
+      artist: artist,
+      album: album,
+      headers: headers,
+      artwork: artwork,
+      duration: duration,
+      downloadUrl: downloadUrl,
+      extra: extra,
+      lyricRef: lyricRef,
+      year: year,
+      trackNumber: trackNumber,
     );
   }
 
@@ -76,6 +122,9 @@ class Track {
         'duration': duration?.inMilliseconds,
         'downloadUrl': downloadUrl,
         'extra': extra,
+        'lyricRef': lyricRef,
+        'year': year,
+        'trackNumber': trackNumber,
       };
 
   static Track fromJson(Map<String, dynamic> json) {
@@ -104,6 +153,10 @@ class Track {
           : null,
       downloadUrl: json['downloadUrl'] as String?,
       extra: json['extra'] as String?,
+      lyricRef: json['lyricRef'] as String?,
+      year: json['year'] is int ? json['year'] as int : null,
+      trackNumber:
+          json['trackNumber'] is int ? json['trackNumber'] as int : null,
     );
   }
 }

@@ -9,10 +9,10 @@ import '../../core/json_store.dart';
 import '../../models/playlist.dart';
 import '../../models/track.dart';
 
-/// B 站曲目的重新解析钩子。歌单里只存元数据，播放前用它换回可用的直链。
+/// B 站曲目的重新解析钩子。播放列表里只存元数据，播放前用它换回可用的直链。
 typedef BiliResolver = Future<Track?> Function(String bvid);
 
-/// 歌单：本地曲目与 B 站曲目可以混在同一个歌单里，播放在这里统一处理。
+/// 播放列表：本地曲目与 B 站曲目可以混在同一个播放列表里，播放在这里统一处理。
 class PlaylistController extends ChangeNotifier {
   PlaylistController({
     required PlayerController player,
@@ -46,11 +46,11 @@ class PlaylistController extends ChangeNotifier {
     return null;
   }
 
-  /// 任一歌单里有这首就算收藏，界面据此决定爱心是实心还是空心。
+  /// 任一播放列表里有这首就算收藏，界面据此决定爱心是实心还是空心。
   bool isFavorite(String trackId) =>
       _playlists.any((Playlist p) => p.contains(trackId));
 
-  /// 这首已在哪些歌单里，用于选择弹窗的勾选状态。
+  /// 这首已在哪些播放列表里，用于选择弹窗的勾选状态。
   Set<String> playlistsOf(String trackId) => <String>{
         for (final Playlist p in _playlists)
           if (p.contains(trackId)) p.id,
@@ -81,7 +81,7 @@ class PlaylistController extends ChangeNotifier {
     final String trimmed = name.trim();
     final Playlist playlist = Playlist(
       id: _newId(),
-      name: trimmed.isEmpty ? '未命名歌单' : trimmed,
+      name: trimmed.isEmpty ? '未命名播放列表' : trimmed,
     );
     _playlists = <Playlist>[..._playlists, playlist];
     await _persist();
@@ -103,7 +103,7 @@ class PlaylistController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 加入歌单。同一首歌不会重复入单。
+  /// 加入播放列表。同一首歌不会重复入单。
   Future<bool> addTrack(String playlistId, Track track) async {
     final Playlist? p = byId(playlistId);
     if (p == null) return false;
@@ -122,10 +122,41 @@ class PlaylistController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 播放整个歌单。
+  /// 曲目被删除时，把它从所有播放列表里一并清掉。
+  Future<void> removeEverywhere(String trackId) async {
+    bool changed = false;
+    for (final Playlist playlist in _playlists) {
+      final int before = playlist.tracks.length;
+      playlist.tracks.removeWhere((Track t) => t.id == trackId);
+      if (playlist.tracks.length != before) changed = true;
+    }
+    if (!changed) return;
+    await _persist();
+    notifyListeners();
+  }
+
+  /// 曲目换了 id（本地文件被重命名）：把播放列表里的副本原地换成新路径。
+  ///
+  /// 播放列表存的是 Track 的完整副本，不换的话那首会变成「文件已失效」——
+  /// 点开会跳过，用户以为歌丢了。
+  Future<void> remapTrack(Track before, Track after) async {
+    bool changed = false;
+    for (final Playlist playlist in _playlists) {
+      final int at =
+          playlist.tracks.indexWhere((Track t) => t.id == before.id);
+      if (at < 0) continue;
+      playlist.tracks[at] = after;
+      changed = true;
+    }
+    if (!changed) return;
+    await _persist();
+    notifyListeners();
+  }
+
+  /// 播放整个播放列表。
   ///
   /// 本地曲目先过滤掉已删除的文件，B 站曲目按 bvid 重新取流；
-  /// 解析失败的单曲直接跳过，不让一首失效的歌毁掉整个歌单。
+  /// 解析失败的单曲直接跳过，不让一首失效的歌毁掉整个播放列表。
   Future<void> playPlaylist(String playlistId, {int at = 0}) async {
     final Playlist? p = byId(playlistId);
     if (p == null || p.tracks.isEmpty) return;
@@ -144,7 +175,7 @@ class PlaylistController extends ChangeNotifier {
       }
       final List<Track> ready = resolved.whereType<Track>().toList();
       if (ready.isEmpty) {
-        _error = '歌单里的曲目都已失效';
+        _error = '播放列表里的曲目都已失效';
         return;
       }
       final Track target = p.tracks[at.clamp(0, p.tracks.length - 1)];

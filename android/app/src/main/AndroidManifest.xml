@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <!-- Android 13+ 读音频需要 READ_MEDIA_AUDIO；12 及以下用 READ_EXTERNAL_STORAGE。
@@ -7,6 +8,12 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32"/>
+    <!-- 改标签、重命名文件都要**写**音频文件。Android 11 起分区存储只允许
+         应用写自己创建的文件，别的应用（B 站、网易云）下载的歌只能读——
+         所以需要「所有文件访问权限」。本地音乐播放器的正当用途。 -->
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage"/>
     <!-- Android 9 及以下往公共 Music 写文件还需要写权限；10 起改走 MediaStore，不再需要。 -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"

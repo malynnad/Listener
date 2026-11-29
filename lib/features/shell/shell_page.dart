@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
 import '../../widgets/player_bar.dart';
-import '../bilibili/bili_page.dart';
 import '../library/library_page.dart';
 import '../radio/radio_page.dart';
+import '../studio/studio_page.dart';
 
 /// 应用外壳：宽屏用侧边栏，窄屏用底部导航；播放栏常驻在内容与导航之间。
 class ShellPage extends StatefulWidget {
@@ -17,16 +17,17 @@ class ShellPage extends StatefulWidget {
 class _ShellPageState extends State<ShellPage> {
   int _index = 0;
 
+  /// 媒体库只管播放；下载/扫描/编辑都在第二页；电台是独立的直播流。
   static const List<Widget> _pages = <Widget>[
     LibraryPage(),
-    BiliPage(),
+    StudioPage(),
     RadioPage(),
   ];
 
   static const List<(IconData, IconData, String)> _destinations =
       <(IconData, IconData, String)>[
     (Icons.library_music_outlined, Icons.library_music_rounded, '媒体库'),
-    (Icons.search_rounded, Icons.search_rounded, '搜索'),
+    (Icons.cloud_download_outlined, Icons.cloud_download_rounded, '下载编辑'),
     (Icons.radio_outlined, Icons.radio_rounded, '电台'),
   ];
 

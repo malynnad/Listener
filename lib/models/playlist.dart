@@ -1,6 +1,6 @@
 import 'track.dart';
 
-/// 用户歌单。可以同时放本地曲目和 B 站曲目——这是两者“互通”的落点。
+/// 用户播放列表。可以同时放本地曲目和 B 站曲目——这是两者“互通”的落点。
 ///
 /// B 站曲目入单时只存元数据，[Track.uri] 留空：直链有效期约两小时，
 /// 存下来第二天必然失效，播放时再按 `bili:<bvid>` 重新解析。
@@ -33,7 +33,7 @@ class Playlist {
         json['tracks'] as List<dynamic>? ?? <dynamic>[];
     return Playlist(
       id: (json['id'] ?? '').toString(),
-      name: (json['name'] ?? '未命名歌单').toString(),
+      name: (json['name'] ?? '未命名播放列表').toString(),
       createdAt: DateTime.tryParse((json['createdAt'] ?? '').toString()),
       tracks: raw
           .whereType<Map<String, dynamic>>()
