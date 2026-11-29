@@ -41,6 +41,29 @@ android {
         versionName = flutter.versionName
     }
 
+    // 只保留 arm64 的原生库。media_kit_libs_android_audio 会把各 ABI 的
+    // libmpv.so 一起带进 APK，而 --target-platform 只约束 Dart AOT，
+    // 管不到第三方 so；不过滤的话会多出约 13 MB 用不上的副本。
+    //
+    // defaultConfig.ndk.abiFilters 对从 AAR 带进来的 jniLibs 实测不生效，
+    // 必须在最终打包阶段按路径排除。
+    //
+    // 这是一条可随时撤销的打包过滤，仓库里并不存这些二进制文件：
+    // 删掉本段重新构建，其它架构就会回来，so 由 pub 依赖在构建期
+    // 从 GitHub Releases 重新下载。
+    packaging {
+        jniLibs {
+            excludes += setOf(
+                "**/armeabi-v7a/**",
+                "lib/armeabi-v7a/**",
+                "**/x86/**",
+                "lib/x86/**",
+                "**/x86_64/**",
+                "lib/x86_64/**",
+            )
+        }
+    }
+
     signingConfigs {
         if (hasReleaseKey) {
             create("release") {

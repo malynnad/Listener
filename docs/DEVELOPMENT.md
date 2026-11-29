@@ -26,16 +26,26 @@ flutter test          # 100 项离线用例：WBI 签名、标题清洗、LRC �
 flutter analyze       # 当前 0 error / 0 warning（另有二十余条 SDK 弃用提示类 info）
 flutter run -d macos  # 桌面端（需 Xcode）
 flutter run -d <设备>  # Android
-bash tool/build_release.sh   # 发布包：只编 arm64，约 42 MB
+bash tool/build_release.sh   # 发布包：只编 arm64，约 28 MB
 ```
 
 发布包**必须**用 `tool/build_release.sh`（等价于
 `flutter build apk --release --target-platform android-arm64`）。不加 `--target-platform`
 时 Flutter 会为 arm64 / armeabi-v7a / x86_64 各编一份 `libapp.so` + `libflutter.so`，
-universal APK 直接涨到约 83 MB；限定 arm64 后只有它有 AOT 产物，包约 42 MB，
-与 README 声明的「只提供 64 位 arm64 包」一致。
-`media_kit` 仍会顺带把另外两个 ABI 的 `libmpv.so` 打进来（约 13 MB），属于无害冗余，
-装到 arm64 设备上不会加载。
+universal APK 直接涨到约 83 MB。当前的 28 MB 是两层收窄的结果：
+
+1. `--target-platform android-arm64` 让 Dart AOT 只编一份 → 约 42 MB
+2. `android/app/build.gradle.kts` 里的 `packaging.jniLibs.excludes` 再排掉
+   `media_kit` 顺带带进来的另外两个 ABI 的 `libmpv.so` → 约 28 MB
+
+`defaultConfig.ndk.abiFilters` 对从 AAR 带进来的 jniLibs **实测不生效**（加了照样三套 ABI
+全进包），必须在最终打包阶段按路径排除。arm64 设备只读 `lib/arm64-v8a/` 下那 5 个 so，
+被排掉的副本完全不影响播放。
+
+**要恢复其它架构**：删掉 gradle 里那段 `packaging { jniLibs { excludes … } }`，再把
+`--target-platform` 换成 `--split-per-abi`（或干脆不加），重新构建即可。这些 so 从来不在
+仓库里——`media_kit_libs_android_audio` 会在构建期从 GitHub Releases 下载预编译包，
+仓库只存这一条打包规则，所以是可随时撤销的开关，不是不可逆的删除。
 
 ### 构建排错
 
@@ -481,9 +491,19 @@ Apple 大约限制 20 次/分钟，所以补图是**串行**的，两首之间�
   没有入库记录，应用遍历目录时读不到（实测），必须先让系统扫一遍。这是分区存储的固有行为，
   不是扫描逻辑的问题——排查「扫不到歌」时先确认文件是「系统知道的文件」
 - 下载落盘的第 2 级（直写公共目录）不即时产生 MediaStore 记录，依赖系统扫描；其它音乐 App 可能晚几十秒才看到，文件管理器不受影响
+- `packaging.jniLibs.excludes` 是全局的，debug 包同样只带 arm64 so，x86 模拟器 / Intel 设备跑不起来；要用这些设备时临时删掉那段 gradle 配置即可（见「构建与运行」里的恢复步骤）
 - 极端情况下（无 MANAGE_EXTERNAL_STORAGE 且 MediaStore 也不可用）下载会落到应用私有 `downloads/`，文件管理器不可见、卸载即丢，提示会如实说明
 
 ## 真机验证记录
+
+2026-11-29（同日四轮），PKR110（Android 16 / arm64），v0.2.10+14，排掉非 arm64 的 so：
+
+| 场景 | 结果 |
+|---|---|
+| `ndk.abiFilters` | 加了照样三套 ABI 全进包（41.9 MB），对 AAR 带入的 jniLibs 不生效；改用 `packaging.jniLibs.excludes` 后才降到 28.4 MB |
+| 包内 so | 只剩 `lib/arm64-v8a/` 下 5 个：`libapp.so` / `libflutter.so` / `libmpv.so` / `libmediakitandroidhelper.so` / `libdartjni.so` |
+| 签名与版本 | 仍是 `CN=Listener` 正式证书（SHA-256 与旧包一致），`versionCode=14 / versionName=0.2.10` |
+| 播放实测 | 装机后「播放全部」→ 全屏页 01:32 / 03:49，进度条推进、歌词高亮跟随、无「播放失败」；日志 `open #1 -> TrackSource.local 倒数` 后无 error |
 
 2026-11-29（同日三轮），PKR110（Android 16 / arm64），v0.2.10+14，更换应用图标：
 
