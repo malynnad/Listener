@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:io' show File, Platform;
+import 'dart:io' show File;
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -273,13 +273,8 @@ class _StudioPageState extends State<StudioPage>
             children: <Widget>[
               FilledButton.tonalIcon(
                 onPressed: library.scanning ? null : library.addFolder,
-                icon: Icon(
-                  Platform.isAndroid
-                      ? Icons.library_music_outlined
-                      : Icons.create_new_folder_outlined,
-                  size: 16,
-                ),
-                label: Text(Platform.isAndroid ? '扫描手机音乐' : '添加文件夹'),
+                icon: const Icon(Icons.library_music_outlined, size: 16),
+                label: const Text('扫描手机音乐'),
               ),
               OutlinedButton.icon(
                 onPressed: library.scanning ? null : library.addFiles,
@@ -324,11 +319,8 @@ class _StudioPageState extends State<StudioPage>
                   icon: Icons.folder_open_outlined,
                   title: library.tracks.isEmpty ? '还没有本地音乐' : '没有匹配的曲目',
                   description: library.tracks.isEmpty
-                      ? (Platform.isAndroid
-                          ? '点「扫描手机音乐」授权后，Listener 会读取 Music、Download 等\n'
-                              '目录里的 MP3 / FLAC / M4A，并在这里列出来给你逐个整理。'
-                          : '添加一个音乐文件夹，Listener 会读取其中的音频文件，\n'
-                              '在媒体库里播放、在这里整理标签。')
+                      ? '点「扫描手机音乐」授权后，Listener 会读取 Music、Download 等\n'
+                          '目录里的 MP3 / FLAC / M4A，并在这里列出来给你逐个整理。'
                       : '换个关键词试试。',
                 )
               : ListView.builder(

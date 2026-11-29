@@ -1,5 +1,5 @@
 #!/bin/bash
-# 从一张 1024 见方的原图生成 Android / macOS 的整套图标。
+# 从一张 1024 见方的原图生成 Android 的整套图标。
 #
 # 用法：tool/make_icons.sh <源图> [前景缩放比例，默认 0.72]
 #
@@ -50,11 +50,4 @@ for pair in mdpi:108 hdpi:162 xhdpi:216 xxhdpi:324 xxxhdpi:432; do
   rm -f "$tmp"
 done
 
-# 3) macOS 图标（16/32/64/128/256/512/1024）。
-MAC="$ROOT/macos/Runner/Assets.xcassets/AppIcon.appiconset"
-for size in 16 32 64 128 256 512 1024; do
-  sips -s format png -z "$size" "$size" "$SRC" \
-    --out "$MAC/app_icon_$size.png" >/dev/null
-done
-
-echo "图标已生成：$RES/mipmap-* 与 $MAC"
+echo "图标已生成：$RES/mipmap-*"

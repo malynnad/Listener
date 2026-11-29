@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:io';
+import 'dart:io' show File, Directory;
 
 import 'package:flutter/foundation.dart';
 
@@ -410,23 +410,6 @@ class BiliController extends ChangeNotifier {
       return '已保存（${used.label}）';
     }
     return '已保存（${used.label}）· ${first.label} 拿不到，已自动降档';
-  }
-
-  Future<void> openDownloadFolder() async {
-    if (Platform.isAndroid) {
-      _messages.add('下载保存在 手机存储/Music/Listener，用系统文件管理器或音乐 App 都能看到');
-      return;
-    }
-    final Directory dir = await _downloader.targetDir();
-    if (Platform.isMacOS) {
-      await Process.run('open', <String>[dir.path]);
-    } else if (Platform.isWindows) {
-      await Process.run('explorer', <String>[dir.path]);
-    } else if (Platform.isLinux) {
-      await Process.run('xdg-open', <String>[dir.path]);
-    } else {
-      _messages.add('下载目录：${dir.path}');
-    }
   }
 
   Future<void> logout() async {

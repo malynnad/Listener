@@ -4,7 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 /// 凭据存储：SESSDATA 这类等同于账号密码的 Cookie 不落明文普通文件。
 ///
-/// iOS/macOS 走 Keychain，Android 走 Keystore 加密的 SharedPreferences。
+/// Android 上由 Keystore 加密后存入 SharedPreferences。
 class CredentialStore {
   CredentialStore([FlutterSecureStorage? storage])
       : _storage = storage ?? const FlutterSecureStorage();
