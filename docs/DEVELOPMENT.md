@@ -21,13 +21,21 @@
 
 ```bash
 flutter pub get
-flutter test          # 89 项离线用例：WBI 签名、标题清洗、LRC 解析、歌词来源、
+flutter test          # 100 项离线用例：WBI 签名、标题清洗、LRC 解析、歌词来源、
                       # 封面匹配、JSON 原子写、标签写回、文件名与改名迁移
-flutter analyze       # 当前 0 error / 0 warning（另有三十余条 SDK 弃用提示类 info）
+flutter analyze       # 当前 0 error / 0 warning（另有二十余条 SDK 弃用提示类 info）
 flutter run -d macos  # 桌面端（需 Xcode）
 flutter run -d <设备>  # Android
-flutter build apk --release
+bash tool/build_release.sh   # 发布包：只编 arm64，约 42 MB
 ```
+
+发布包**必须**用 `tool/build_release.sh`（等价于
+`flutter build apk --release --target-platform android-arm64`）。不加 `--target-platform`
+时 Flutter 会为 arm64 / armeabi-v7a / x86_64 各编一份 `libapp.so` + `libflutter.so`，
+universal APK 直接涨到约 83 MB；限定 arm64 后只有它有 AOT 产物，包约 42 MB，
+与 README 声明的「只提供 64 位 arm64 包」一致。
+`media_kit` 仍会顺带把另外两个 ABI 的 `libmpv.so` 打进来（约 13 MB），属于无害冗余，
+装到 arm64 设备上不会加载。
 
 ### 构建排错
 
@@ -93,7 +101,8 @@ lib/
 
 tool/
 ├── probe_bili.dart            # B 站接口自检脚本（纯 Dart，flutter 之外可直接跑）
-└── make_icons.sh              # 从一张方图生成 Android / macOS 全套图标
+├── make_icons.sh              # 从一张方图生成 Android / macOS 全套图标
+└── build_release.sh           # 发布包：限定 arm64，产出 Listener-v<版本>.apk
 
 assets/icon/app_icon.png       # 图标源图（1024 见方，不会被打进安装包），
                                # 换图后跑 tool/make_icons.sh assets/icon/app_icon.png，
